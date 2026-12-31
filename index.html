@@ -177,14 +177,15 @@ $("fix").onclick=()=>{const d=num($("f_total").value)-sum();items.push({name:"�
 const rows=()=>{const v=items.filter(i=>i.name||i.amount!==null);if(v.length<=MAX)return{list:v,all:v,over:false};
  const h=v.slice(0,MAX-1),r=v.slice(MAX-1);return{over:true,all:v,list:[...h,{name:`ほか${r.length}点（明細一覧のとおり）`,qty:null,unit:"",price:null,amount:r.reduce((a,i)=>a+(i.amount||0),0),store:""}]}};
 const build=async withPhoto=>{const wb=new ExcelJS.Workbook;await wb.xlsx.load(Uint8Array.from(atob(TPL),c=>c.charCodeAt(0)).buffer);
+ const wide=s=>{const t=s.replace(/[\s　]/g,""),c=[...t];return/^[一-龠々〆ヵヶぁ-んァ-ヴー髙﨑\u{20000}-\u{3ffff}\u3400-\u4dbf\uf900-\ufaff]+$/u.test(t)&&c.length<6?c.join({2:"　　　",3:"　　",4:"　",5:" "}[c.length]||""):s},even=(w,k,x)=>{if(!x)return;const c=w.getCell(k);c.value=wide(x);c.alignment={...c.alignment,horizontal:"center",shrinkToFit:true}};
  const[a,b]=wb.worksheets,v=i=>$(i).value.trim(),put=(w,k,x)=>{if(x!==null&&x!==undefined&&x!=="")w.getCell(k).value=x};
  const R=rows(),S=R.all.reduce((x,i)=>x+(i.amount||0),0),dir=v("s_dir");
- put(a,"A6",wareki(v("f_buy")));put(a,"M6",v("s_dept"));put(a,"M8",v("s_person"));put(a,"A8",dir&&`常務理事　${dir}　様`);
+ put(a,"A6",wareki(v("f_buy")));even(a,"M6",v("s_dept"));even(a,"M8",v("s_person"));put(a,"A8",dir&&`常務理事　${wide(dir)}　様`);
  const re=v("f_reason");if(re.length>26){put(a,"D12",re.slice(0,26));put(a,"D13",re.slice(26))}else put(a,"D13",re);
  let last=null;R.list.forEach((i,n)=>{const r=18+n;put(a,"B"+r,i.name);put(a,"I"+r,i.qty===null?null:!i.unit||i.unit==="個"?i.qty:`${i.qty}${i.unit}`);put(a,"K"+r,i.price);put(a,"M"+r,i.amount);
   const st=i.store||(/^(消費税|ほか\d)/.test(i.name)?"":v("f_store"));put(a,"P"+r,st&&st===last?"〃":st);if(st)last=st});
  a.getCell("M25").value={formula:"SUM(M18:O24)",result:S};
- put(b,"L6",v("f_dai"));put(b,"O7",v("f_kamoku"));put(b,"A10",wareki(v("f_req")));put(b,"A13",v("s_corp")&&"　"+v("s_corp"));put(b,"L10",v("s_school"));put(b,"D14",dir);put(b,"M14",v("s_resp"));
+ put(b,"L6",v("f_dai"));put(b,"O7",v("f_kamoku"));put(b,"A10",wareki(v("f_req")));put(b,"A13",v("s_corp")&&"　"+v("s_corp"));put(b,"L10",v("s_school"));even(b,"D14",dir);even(b,"M14",v("s_resp"));
  put(b,"D17",`${v("f_kamoku")||"　　　　　　"}　支出について`);put(b,"J40",v("f_store"));if(re.length>26){put(b,"D21",re.slice(0,26));put(b,"D22",re.slice(26))}else put(b,"D22",re);
  R.list.forEach((i,n)=>{const r=25+n;put(b,"D"+r,i.name);put(b,"J"+r,i.qty);put(b,"K"+r,i.qty===null?null:i.unit);put(b,"L"+r,i.amount);put(b,"O"+r,"円")});
  b.getCell("L35").value={formula:"SUM(L25:N34)",result:S};b.getCell("N41").value={formula:"L35",result:S};
