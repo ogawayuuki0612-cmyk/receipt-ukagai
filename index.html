@@ -38,6 +38,7 @@ input,select,textarea{font:inherit;font-weight:400;width:100%;min-height:46px;pa
 .sheet td{padding:0 1px;white-space:pre;line-height:1.1;overflow:visible}
 .ck{display:flex;gap:10px;align-items:center;min-height:48px}.ck input{width:24px;min-height:24px;margin:0}
 @media(max-width:620px){.item{grid-template-columns:repeat(6,minmax(0,1fr))}.item .n{grid-column:1/6}.item .d{grid-column:6;grid-row:1}.item .q,.item .u{grid-column:span 1}.item .p,.item .a{grid-column:span 2}}
+#camd{width:min(960px,96vw);max-height:96vh;padding:16px;border:0;border-radius:10px;background:var(--bg);color:var(--ink);overflow:auto}#camd::backdrop{background:#000a}#camv{position:relative;background:#000;border-radius:6px;overflow:hidden;margin:0 0 12px}#camv video,#camv img{display:block;width:100%;max-height:62vh;object-fit:contain}#camn{position:absolute;inset:0;display:grid;place-items:center;font-size:120px;font-weight:900;color:#fff;text-shadow:0 0 14px #000;pointer-events:none}
 </style></head><body>
 <header class="band"><div class="in">
 <h1>レシート伺いメーカー</h1>
@@ -83,11 +84,12 @@ input,select,textarea{font:inherit;font-weight:400;width:100%;min-height:46px;pa
 <p id="saved" role="status" style="margin-top:12px;font-weight:700"></p>
 <p class="sub">学校・育友会などの「区分」の丸、印、決裁欄は、印刷してから手書きしてください。</p></div></section>
 </main>
+<dialog id="camd" aria-labelledby="camt"><h2 id="camt">パソコンのカメラで撮る</h2><p id="camm" role="status">カメラを準備しています。</p><div id="camv" hidden><video id="camx" autoplay playsinline muted></video><img id="cami" alt="撮った写真" hidden><div id="camn" aria-hidden="true"></div></div><label id="camw" hidden style="margin-bottom:12px">使うカメラ<select id="cams"></select></label><div class="row"><button class="main" id="camgo" type="button">撮る</button><button id="cam3" type="button">3秒後に撮る</button><button class="main" id="camok" type="button" hidden>この写真を使う</button><button id="camre" type="button" hidden>撮り直す</button><button id="camq" type="button">やめる</button></div></dialog>
 <footer class="band sub"><div class="in">文字の読み取りに PP-OCRv6（PaddleOCR、Apache-2.0）と ONNX Runtime Web（MIT）、Excelの作成に ExcelJS（MIT）を使っています。 <a href="LICENSES.txt" style="color:inherit">ライセンス</a></div></footer>
 <script src="exceljs.min.js?v=0e73aea8"></script>
 <script src="ort.wasm.min.js"></script>
 <script src="ocr.js?v=94575c13"></script>
-<script src="parse.js?v=e8ea6c1d"></script>
+<script src="parse.js?v=5dc6ba98"></script>
 <script src="kana.js?v=15367d51" defer></script>
 <script>
 {
@@ -131,6 +133,35 @@ const shrink=async f=>{let bm;try{bm=await createImageBitmap(f,{imageOrientation
 const pick=async e=>{const fs=[...e.target.files];e.target.value="";let bad=0;for(const f of fs){if(photos.length>=6){say("写真は6枚までです。");break}try{photos.push(await shrink(f))}catch{bad++}}
  thumbs();if(bad)say("開けない写真がありました。スクリーンショットを撮って選び直してください。");else if(photos.length&&canRead)say("レシートが長いときや複数あるときは、続けて追加できます。そろったら「読み取る」を押してください。")};
 $("cam").onchange=$("alb").onchange=pick;
+/* パソコンのカメラ */
+const PC=!/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)&&!(/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1)&&!!navigator.mediaDevices?.getUserMedia&&typeof HTMLDialogElement==="function";
+let cst=null,cno=0,shot=null;
+const CTIP="レシートを画面いっぱいに写してください。文字がぼけるときは、少し離します。長いレシートは、上と下に分けて撮れます。";
+const cview=on=>{const has=!!shot;$("camx").hidden=has;$("cami").hidden=!has;$("camv").hidden=!on;for(const i of["camgo","cam3"]){$(i).hidden=has;$(i).disabled=!on}for(const i of["camok","camre"])$(i).hidden=!has};
+const cstop=()=>{cst?.getTracks().forEach(t=>t.stop());cst=null;$("camx").srcObject=null};
+const cclear=()=>{if(shot)URL.revokeObjectURL(shot.url);shot=null;$("cami").removeAttribute("src")};
+const cstart=async id=>{const n=++cno;cstop();cclear();cview(false);$("camn").textContent="";$("camm").textContent="カメラを準備しています。「許可しますか」と出たら、許可を押してください。";
+ const size={width:{ideal:3840},height:{ideal:2160}},ask=v=>navigator.mediaDevices.getUserMedia({audio:false,video:v});
+ try{let s;try{s=await ask(id?{...size,deviceId:{exact:id}}:size)}catch(e){if(!id||e.name==="NotAllowedError")throw e;s=await ask(size)}
+  if(n!==cno||!$("camd").open){s.getTracks().forEach(t=>t.stop());return}
+  cst=s;const t=s.getVideoTracks()[0];t.onended=()=>{if(cst===s){cstop();cview(false);$("camm").textContent="カメラの接続が切れました。「やめる」を押して、もう一度開いてください。"}};
+  try{if(t.getCapabilities?.().focusMode?.includes("continuous"))await t.applyConstraints({advanced:[{focusMode:"continuous"}]})}catch{}
+  const x=$("camx");x.srcObject=s;await x.play();if(n!==cno)return;cview(true);$("camm").textContent=CTIP;
+  const l=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="videoinput"),now=t.getSettings().deviceId;if(n!==cno)return;$("cams").replaceChildren(...l.map((d,i)=>new Option(d.label||`カメラ ${i+1}`,d.deviceId)));$("cams").value=now;$("camw").hidden=l.length<2;$("camgo").focus();
+ }catch(e){if(n!==cno)return;cstop();cview(false);$("camm").textContent={NotAllowedError:"カメラの使用が許可されていません。アドレスの左にある印を押してカメラを許可し、もう一度開いてください。学校の設定で止められていることもあります。",NotFoundError:"カメラが見つかりません。カメラをつなぐか、「写真から選ぶ」を使ってください。",NotReadableError:"カメラを使えません。Teams や Zoom など、カメラを使っているほかのアプリを閉じて、もう一度開いてください。"}[e.name]||"カメラを使えませんでした。「写真から選ぶ」を使ってください。"}};
+// 手ぶれを減らすため、続けて5枚とって、いちばんくっきりした1枚を残す
+const sharp=c=>{const w=640,h=Math.max(8,Math.round(c.height*w/c.width)),x=Math.max(0,(c.width-w)/2|0),y=Math.max(0,(c.height-h)/2|0),W=Math.min(w,c.width),H=Math.min(h,c.height),d=c.getContext("2d").getImageData(x,y,W,H).data;let s=0;for(let i=4;i<d.length-W*4;i+=4){const a=d[i+1]-d[i-3],b=d[i+1]-d[i+1+W*4];s+=a*a+b*b}return s};
+const cshoot=async wait=>{const n=cno,x=$("camx");for(const i of["camgo","cam3","cams"])$(i).disabled=true;
+ for(let k=wait;k>0;k--){$("camn").textContent=k;await new Promise(r=>setTimeout(r,1000));if(n!==cno||!cst)return}$("camn").textContent="";
+ let best=null,top=-1;for(let k=0;k<5;k++){const c=document.createElement("canvas");c.width=x.videoWidth;c.height=x.videoHeight;c.getContext("2d",{willReadFrequently:true}).drawImage(x,0,0);const s=sharp(c);if(s>top){top=s;best=c}await new Promise(r=>setTimeout(r,90));if(n!==cno||!cst)return}
+ const blob=await new Promise(r=>best.toBlob(r,"image/jpeg",.95));if(n!==cno||!cst)return;$("cams").disabled=false;if(!blob){cview(true);$("camm").textContent="うまく撮れませんでした。もう一度押してください。";return}
+ shot={blob,url:URL.createObjectURL(blob)};$("cami").src=shot.url;cview(true);$("camm").textContent="品名の文字がはっきり読めるか見てください。ぼけていたら撮り直してください。";$("camok").focus()};
+if(PC)$("cam").onclick=e=>{e.preventDefault();if(photos.length>=6){say("写真は6枚までです。");return}$("camd").showModal();let id="";try{id=localStorage.getItem("ukagai.cam")||""}catch{}cstart(id)};
+$("camgo").onclick=()=>cshoot(0);$("cam3").onclick=()=>cshoot(3);$("camq").onclick=()=>$("camd").close();
+$("camre").onclick=()=>{cclear();cview(true);$("camm").textContent=CTIP;$("camgo").focus()};
+$("cams").onchange=e=>{try{localStorage.setItem("ukagai.cam",e.target.value)}catch{}cstart(e.target.value)};
+$("camok").onclick=()=>{const b=shot?.blob;$("camd").close();if(b)pick({target:{files:[b],value:""}})};
+$("camd").onclose=()=>{cno++;cstop();cclear();$("cams").disabled=false;$("camn").textContent=""};
 const thumbs=()=>{$("thumbs").replaceChildren(...photos.map((p,i)=>{const d=document.createElement("div"),m=document.createElement("img"),b=document.createElement("button");m.src=p.url;m.alt=`レシート${i+1}枚目`;b.type="button";b.textContent="×";b.setAttribute("aria-label",`${i+1}枚目を外す`);b.disabled=busy;b.onclick=()=>{photos.splice(i,1);thumbs()};d.append(m,b);return d}));
  $("read").hidden=!photos.length||canRead===false;$("read").className="first btn";$("demo").hidden=!!photos.length};
 const say=t=>$("status").textContent=t;

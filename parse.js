@@ -31,7 +31,7 @@ const PARSE = (() => {
   function store(rows, end) {
     const all = key(rows.map(r => r.text).join("\n")), top = rows.slice(0, Math.max(3, Math.min(end, 9)));
     const hit = CHAINS.find(c => key(top.map(r => r.text).join("")).includes(key(c))) || CHAINS.find(c => c.length > 3 && all.includes(key(c))) || CHAINS.find(c => c.length > 3 && top.some(r => near(key(r.text), key(c)))); if (hit) return hit;
-    const c = top.filter(r => real(r.text) && !HEAD.test(r.text) && !date(r.text) && !PAY.test(r.text)).map((r, i) => ({ t: r.text, s: r.h * (/(店|堂|屋|書店|商店|社|会社|センター|ストア|マート)/.test(r.text) ? 1.6 : 1) - i * .5 })).sort((a, b) => b.s - a.s)[0];
+    const c = top.filter(r => real(r.text) && !HEAD.test(r.text) && !date(r.text) && !PAY.test(r.text) && !/[¥\\]\s?\d[\d,]*\D{0,3}$/.test(r.text) && !/\d{10}/.test(r.text)).map((r, i) => ({ t: r.text, s: r.h * (/(店|堂|屋|書店|商店|社|会社|センター|ストア|マート)/.test(r.text) ? 1.6 : 1) - i * .5 })).sort((a, b) => b.s - a.s)[0];
     return c ? clean(c.t).replace(/\s*[^\s]{1,8}(支?店|営業所)$/, m => /(書店|商店|売店)$/.test(m) ? m : "").slice(0, 30) || clean(c.t).slice(0, 30) : ""; }
 
   /** rows: OCR.lines() の結果（写真1枚分） */
