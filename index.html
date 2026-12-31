@@ -55,7 +55,7 @@ input,select,textarea{font:inherit;font-weight:400;width:100%;min-height:46px;pa
 <div class="g">
 <label>申請者<input id="s_person" autocomplete="name"></label><label>部署<input id="s_dept"></label>
 <label>責任者（支出請求伺）<input id="s_resp"></label><label>宛名の常務理事<input id="s_dir"></label>
-<label>法人名<input id="s_corp"></label><label>所属（学校名）<input id="s_school"></label></div><p class="sub" style="margin-top:14px">部署・宛名・法人名・所属を入れてからリンクをコピーして配ると、受け取った人の画面にはじめから入ります（申請者と責任者は入りません）。</p><button id="share" type="button">配る用のリンクをコピー</button> <span id="shared" role="status"></span></details></div></section>
+<label>法人名<input id="s_corp"></label><label>所属（学校名）<input id="s_school"></label></div><div id="kset" hidden><h3>自分で追加した小科目</h3><p class="sub">押すと一覧から消えます。</p><div class="chips" id="kmine"></div></div><p class="sub" style="margin-top:14px">部署・宛名・法人名・所属と、追加した小科目を入れてからリンクをコピーして配ると、受け取った人の画面にはじめから入ります（申請者と責任者は入りません）。</p><button id="share" type="button">配る用のリンクをコピー</button> <span id="shared" role="status"></span></details></div></section>
 
 <main id="edit" hidden>
 <section class="band"><div class="in"><h2>読み取った内容を確認</h2>
@@ -67,6 +67,7 @@ input,select,textarea{font:inherit;font-weight:400;width:100%;min-height:46px;pa
 <div class="w"><label for="f_reason">理由（何のために買ったか）</label><input id="f_reason"><div class="chips" id="reasons"></div></div>
 <label>大科目<input id="f_dai"></label>
 <label>小科目<select id="f_kamoku"></select></label>
+<div class="w" id="kbox" hidden><label for="k_new">新しい小科目の名前</label><div class="row"><input id="k_new" maxlength="20" style="flex:3 1 180px"><button id="k_add" type="button" style="flex:1 1 90px">追加</button></div><p class="sub" id="k_note" role="status" style="margin:6px 0 0">追加した小科目は、次からも一覧に出ます。</p></div>
 <label>支出希望日（空欄でも可）<input id="f_pay" type="date"></label></div>
 <h3>品目</h3><div id="items"></div>
 <div class="row" style="margin:8px 0 16px"><button id="add" type="button">品目を追加</button></div>
@@ -108,8 +109,17 @@ const link=(()=>{try{const o=JSON.parse(decodeURIComponent(location.hash.slice(1
 let saved={};try{saved=JSON.parse(localStorage.getItem("ukagai.set")||"{}")}catch{}
 for(const k in SET){$(k).value=String(saved[k]||link[k]||SET[k]).slice(0,60);$(k).oninput=()=>{const o={};for(const j in SET)o[j]=$(j).value;try{localStorage.setItem("ukagai.set",JSON.stringify(o))}catch{}later()}}
 $("setd").open=!saved.s_person;
-$("share").onclick=async()=>{const o={};for(const k of["s_dept","s_dir","s_corp","s_school"])if($(k).value.trim())o[k]=$(k).value.trim();const u=location.href.split("#")[0]+(Object.keys(o).length?"#"+encodeURIComponent(JSON.stringify(o)):"");try{await navigator.clipboard.writeText(u);$("shared").textContent="コピーしました。"}catch{$("shared").textContent=u}};
-for(const k of KAMOKU)$("f_kamoku").add(new Option(k,k));
+$("share").onclick=async()=>{const o={};for(const k of["s_dept","s_dir","s_corp","s_school"])if($(k).value.trim())o[k]=$(k).value.trim();if(mine.length)o.kamoku=mine;const u=location.href.split("#")[0]+(Object.keys(o).length?"#"+encodeURIComponent(JSON.stringify(o)):"");try{await navigator.clipboard.writeText(u);$("shared").textContent="コピーしました。"}catch{$("shared").textContent=u}};
+const NEW="__new";let mine=[];try{mine=JSON.parse(localStorage.getItem("ukagai.kamoku")||"[]")}catch{}
+const tidyK=l=>[...new Set((Array.isArray(l)?l:[]).map(k=>str(k,20)).filter(k=>k&&k!==NEW&&!KAMOKU.includes(k)))].slice(0,40);
+mine=tidyK([...tidyK(mine),...tidyK(link.kamoku)]);
+const listK=sel=>{const s=$("f_kamoku");s.replaceChildren(...[...KAMOKU,...mine].map(k=>new Option(k,k)),new Option("＋ 自分で入力する",NEW));s.value=sel;
+ $("kmine").replaceChildren(...mine.map(k=>{const b=document.createElement("button");b.type="button";b.textContent=`${k} ×`;b.setAttribute("aria-label",`${k}を一覧から消す`);b.onclick=()=>{const c=s.value;mine=mine.filter(x=>x!==k);saveK();listK(c===k?KAMOKU[0]:c);later()};return b}));$("kset").hidden=!mine.length};
+const saveK=()=>{try{localStorage.setItem("ukagai.kamoku",JSON.stringify(mine))}catch{}};
+let lastK=KAMOKU[0];listK(lastK);if(mine.length)saveK();
+$("f_kamoku").addEventListener("input",e=>{const n=e.target.value===NEW;$("kbox").hidden=!n;if(n){e.stopImmediatePropagation();e.target.value=lastK;$("k_new").value="";$("k_new").focus()}else lastK=e.target.value});
+$("k_add").onclick=()=>{const k=str($("k_new").value,20);if(!k||k===NEW){$("k_new").focus();return}if(!KAMOKU.includes(k)&&!mine.includes(k)){mine.push(k);saveK()}listK(k);lastK=k;$("kbox").hidden=true;later()};
+$("k_new").onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();$("k_add").click()}};
 for(const r of REASONS){const b=document.createElement("button");b.type="button";b.textContent=r;b.onclick=()=>{$("f_reason").value=r;later()};$("reasons").append(b)}
 for(const i of["f_buy","f_req","f_store","f_reason","f_dai","f_kamoku","f_pay","f_total"])$(i).addEventListener("input",()=>{later();totals()});
 
@@ -140,7 +150,7 @@ const fill=r=>{const store=str(r.store,60);
  if(tax&&total!==null&&s+tax===total)items.push({name:"消費税",qty:null,unit:"",price:null,amount:tax,store:""});
  if(!items.length)items=[blank()];
  $("f_buy").value=/^\d{4}-\d\d-\d\d$/.test(r.date||"")?r.date:"";$("f_req").value=today();$("f_pay").value="";
- $("f_store").value=store;$("f_reason").value=str(r.reason,60);$("f_dai").value="経　費";$("f_kamoku").value=KAMOKU.includes(r.kamoku)?r.kamoku:"消耗品費";$("f_total").value=total??"";
+ $("f_store").value=store;$("f_reason").value=str(r.reason,60);$("f_dai").value="経　費";$("f_kamoku").value=lastK=KAMOKU.includes(r.kamoku)?r.kamoku:"消耗品費";$("kbox").hidden=true;$("f_total").value=total??"";
  const w=(Array.isArray(r.unclear)?r.unclear:[]).map(x=>str(x,80)).filter(Boolean).slice(0,6);
  if(!$("f_buy").value&&r.date!==undefined)w.push("購入日が読めませんでした。入力してください。");
  if(items.some(i=>i.amount===null))w.push("金額が空欄の品目があります。");
