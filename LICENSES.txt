@@ -1,4 +1,5 @@
 文字認識モデル PP-OCRv6 small（det / rec）: Copyright PaddlePaddle Authors / Baidu. Apache License 2.0
+  rec-2.onnx は、半角カタカナを読めるように追加で学習し、重みを変更したもの (modified: fine-tuned weights)
 配布元: RapidOCR 3.10.1。変更点: 重みを半精度で保存（読み込み時に単精度へ戻す）。
 
 Copyright (c) 2021 RapidOCR Authors. All rights reserved.

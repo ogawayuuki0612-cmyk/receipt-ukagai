@@ -2,11 +2,11 @@
    文字認識: PP-OCRv6 small（PaddleOCR, Apache-2.0）／実行: ONNX Runtime Web（MIT） */
 const OCR = (() => {
   let det, rec, dict, ok, loading;
-  const FILES = [["det.onnx", 5041451], ["rec.onnx", 10646738], ["dict.txt", 74946]];
+  const FILES = [["det.onnx", 5041451], ["rec-2.onnx", 10646738], ["dict.txt", 74946]];
   const TOTAL = FILES.reduce((a, f) => a + f[1], 0), STORE = "ukagai-ocr-1";
 
   async function get(name, tick) { // 一度読み込んだら端末に残す
-    let c = null; try { c = await caches.open(STORE); const h = await c.match(name); if (h) { const b = await h.arrayBuffer(); tick(b.byteLength); return b; } } catch {}
+    let c = null; try { c = await caches.open(STORE); if (name === "rec-2.onnx") c.delete("rec.onnx"); const h = await c.match(name); if (h) { const b = await h.arrayBuffer(); tick(b.byteLength); return b; } } catch {}
     const r = await fetch(name); if (!r.ok) throw { code: "network" };
     const parts = []; let n = 0;
     if (r.body?.getReader) { const rd = r.body.getReader(); for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; tick(value.length); } }

@@ -1,7 +1,7 @@
 /* 読み取った文字の行から、品目・合計・日付・店名を取り出す */
 const PARSE = (() => {
   const HAN = { 值: "値", 额: "額", 对: "対", 个: "個", 单: "単", 费: "費", 责: "責", 证: "証", 总: "総", 计: "計", 预: "預", 现: "現", 购: "購", 买: "買", 领: "領", 收: "収", 稅: "税", 點: "点", 册: "冊", 纸: "紙", 电: "電", 话: "話", 书: "書", 气: "気" }; // 似た中国の字を日本の字に直す
-  const mark = s => s.replace(/([かきくけこさしすせそたちつてとはひふへほカキクケコサシスセソタチツテトハヒフヘホウ])\s?[゛"“”〝ﾞ\u3099]/g, (_, c) => (c + "\u3099").normalize("NFC")).replace(/([はひふへほハヒフヘホ])\s?[゜°ﾟ˚º\u309a]/g, (_, c) => (c + "\u309a").normalize("NFC")).replace(/([ァ-ヴー])\s?['‘’`´](?=[ァ-ヴー]|$)/g, "$1");
+  const mark = s => s.replace(/結東/g, "結束").replace(/([かきくけこさしすせそたちつてとはひふへほカキクケコサシスセソタチツテトハヒフヘホウ])\s?[゛"“”〝ﾞ\u3099]/g, (_, c) => (c + "\u3099").normalize("NFC")).replace(/([はひふへほハヒフヘホ])\s?[゜°ﾟ˚º\u309a]/g, (_, c) => (c + "\u309a").normalize("NFC")).replace(/([ガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポヴ])[\u3099\u309a゛゜]/g, "$1").replace(/([ぁ-ん])[リ!][リ!](?=[^ァ-ヴー]|$)/g, "$1!!").replace(/([ァ-ヴー])\s?['‘’`´](?=[ァ-ヴー]|$)/g, "$1");
   const nfkc = s => mark(String(s).normalize("NFKC").replace(/ ([\u3099\u309a])/g, "$1").normalize("NFC")).replace(/[\u4e00-\u9fff]/g, c => HAN[c] || c).replace(/[，､]/g, ",").replace(/[ー―−–—](?=[\d¥])/g, "-").replace(/[￥\\]/g, "¥").replace(/\s+/g, " ").trim();
   // 行の右はしの金額。例: ¥1,280 / 298※ / -50 / 1.280外
   const AMT = /(?:^|[\s¥*※軽(]|(?<=[^\d,.\-¥]))(-?)\s*¥?\s*(-?)\s*(\d{1,3}(?:\s?[,.]\s?\d{3})+|\d{1,7})\s*-?\s*(?:円|YEN)?\s*(?:税込|税抜|[)\s*※★☆◎軽内外非込除抜課税TKXABE])*$/;
@@ -27,9 +27,10 @@ const PARSE = (() => {
     return ""; }
   const CHAINS = ["DCM", "ホームセンタームサシ", "ムサシ", "コメリ", "カインズ", "コーナン", "ニトリ", "ダイソー", "セリア", "キャンドゥ", "無印良品", "大阪屋ショップ", "アルビス", "バロー", "イオン", "マックスバリュ", "アルプラザ", "フードコース", "業務スーパー", "コストコ", "西友", "イトーヨーカドー", "クスリのアオキ", "ウエルシア", "ウェルシア", "スギ薬局", "ゲンキー", "コスモス", "マツモトキヨシ", "シメノドラッグ", "Vドラッグ", "セブン-イレブン", "ファミリーマート", "ローソン", "紀伊國屋書店", "喜久屋書店", "文苑堂書店", "明文堂書店", "TSUTAYA", "丸善", "ジュンク堂書店", "三省堂書店", "未来屋書店", "ヤマダデンキ", "ケーズデンキ", "ジョーシン", "エディオン", "ビックカメラ", "ヨドバシカメラ", "郵便局"];
   const key = s => nfkc(s).replace(/[\s\-・國]/g, c => c === "國" ? "国" : "").toUpperCase();
+  const near = (a, b) => { if (a === b || Math.abs(a.length - b.length) > 1) return a === b; let i = 0; while (i < a.length && a[i] === b[i]) i++; const x = a.length > b.length ? 1 : 0, y = b.length > a.length ? 1 : 0; return a.slice(i + (x || !y)) === b.slice(i + (y || !x)); }; // 1字だけのちがい
   function store(rows, end) {
     const all = key(rows.map(r => r.text).join("\n")), top = rows.slice(0, Math.max(3, Math.min(end, 9)));
-    const hit = CHAINS.find(c => key(top.map(r => r.text).join("")).includes(key(c))) || CHAINS.find(c => c.length > 3 && all.includes(key(c))); if (hit) return hit;
+    const hit = CHAINS.find(c => key(top.map(r => r.text).join("")).includes(key(c))) || CHAINS.find(c => c.length > 3 && all.includes(key(c))) || CHAINS.find(c => c.length > 3 && top.some(r => near(key(r.text), key(c)))); if (hit) return hit;
     const c = top.filter(r => real(r.text) && !HEAD.test(r.text) && !date(r.text) && !PAY.test(r.text)).map((r, i) => ({ t: r.text, s: r.h * (/(店|堂|屋|書店|商店|社|会社|センター|ストア|マート)/.test(r.text) ? 1.6 : 1) - i * .5 })).sort((a, b) => b.s - a.s)[0];
     return c ? clean(c.t).replace(/\s*[^\s]{1,8}(支?店|営業所)$/, m => /(書店|商店|売店)$/.test(m) ? m : "").slice(0, 30) || clean(c.t).slice(0, 30) : ""; }
 
