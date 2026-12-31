@@ -206,7 +206,7 @@ Copyright (c) 2021 RapidOCR Authors. All rights reserved.
    limitations under the License.
 
 === ONNX Runtime Web 1.31.1 (MIT) Copyright (c) Microsoft Corporation
-=== ExcelJS 4.4.0
+=== ExcelJS 4.4.0 (modified: element order in sheetPr, attribute of oneCellAnchor)
 The MIT License (MIT)
 
 Copyright (c) 2014-2019 Guyon Roche
