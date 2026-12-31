@@ -1,7 +1,8 @@
 /* 読み取った文字の行から、品目・合計・日付・店名を取り出す */
 const PARSE = (() => {
   const HAN = { 值: "値", 额: "額", 对: "対", 个: "個", 单: "単", 费: "費", 责: "責", 证: "証", 总: "総", 计: "計", 预: "預", 现: "現", 购: "購", 买: "買", 领: "領", 收: "収", 稅: "税", 點: "点", 册: "冊", 纸: "紙", 电: "電", 话: "話", 书: "書", 气: "気" }; // 似た中国の字を日本の字に直す
-  const nfkc = s => String(s).normalize("NFKC").replace(/[\u4e00-\u9fff]/g, c => HAN[c] || c).replace(/[，､]/g, ",").replace(/[ー―−–—](?=[\d¥])/g, "-").replace(/[￥\\]/g, "¥").replace(/\s+/g, " ").trim();
+  const mark = s => s.replace(/([かきくけこさしすせそたちつてとはひふへほカキクケコサシスセソタチツテトハヒフヘホウ])\s?[゛"“”〝ﾞ\u3099]/g, (_, c) => (c + "\u3099").normalize("NFC")).replace(/([はひふへほハヒフヘホ])\s?[゜°ﾟ˚º\u309a]/g, (_, c) => (c + "\u309a").normalize("NFC")).replace(/([ァ-ヴー])\s?['‘’`´](?=[ァ-ヴー]|$)/g, "$1");
+  const nfkc = s => mark(String(s).normalize("NFKC").replace(/ ([\u3099\u309a])/g, "$1").normalize("NFC")).replace(/[\u4e00-\u9fff]/g, c => HAN[c] || c).replace(/[，､]/g, ",").replace(/[ー―−–—](?=[\d¥])/g, "-").replace(/[￥\\]/g, "¥").replace(/\s+/g, " ").trim();
   // 行の右はしの金額。例: ¥1,280 / 298※ / -50 / 1.280外
   const AMT = /(?:^|[\s¥*※軽(]|(?<=[^\d,.\-¥]))(-?)\s*¥?\s*(-?)\s*(\d{1,3}(?:\s?[,.]\s?\d{3})+|\d{1,7})\s*-?\s*(?:円|YEN)?\s*(?:税込|税抜|[)\s*※★☆◎軽内外非込除抜課税TKXABE])*$/;
   const amount = s => { const m = AMT.exec(s); if (!m) return null; const v = +m[3].replace(/[\s,.]/g, ""); return { v: m[1] || m[2] || /[▲△]/.test(m[0] + s.slice(Math.max(0, m.index - 2), m.index + 1)) ? -v : v, name: s.slice(0, m.index + (/^[^\d\-¥\s]/.test(m[0]) && !/^[*※軽(]/.test(m[0]) ? 1 : 0)).replace(/[¥▲△\s\-]+$/, ""), yen: /[¥円]/.test(m[0]) }; };
@@ -40,7 +41,7 @@ const PARSE = (() => {
     rows.forEach((r, i) => { let a = amount(r.text); if (!a && i + 1 < rows.length && /^[\s¥\d,.\-円]+$/.test(rows[i + 1].text)) a = amount(rows[i + 1].text);
       if (!a) return; if (SUB.test(r.text)) sub ??= a.v; else if (TOTAL.test(r.text)) total ??= a.v; else if (/外税|消費税|税額|税等/.test(r.text) && !/対象(?!.*税)/.test(r.text) && a.v < (total ?? 1e9)) tax += /内/.test(r.text) ? 0 : a.v; });
     if (total === null) { const c = rows.find(r => /現\s*計/.test(r.text)); total = c ? amount(c.text)?.v ?? null : null; }
-    const st = store(rows, end), items = [], low = []; let name = "", first = true;
+    const st = store(rows, end), items = [], low = []; let name = "", held = null, first = true;
     for (const r of rows.slice(0, end)) { const s = r.text; if (date(s) || HEAD.test(s) && !/値引|割引/.test(s)) { name = ""; continue; }
       const q = qty(s);
       if (q && q.n < 1000) { const t = q.n * q.p, nm = clean(s.slice(0, q.at).replace(/[\s(]+$/, "")), last = items.at(-1);
@@ -51,8 +52,11 @@ const PARSE = (() => {
       if (/値引|割引|クーポン|OFF|%引/i.test(s) && a) { if (a.v) items.push({ name: "値引", qty: 1, unit_price: null, amount: -Math.abs(a.v) }); name = ""; continue; }
       if (PAY.test(s) || TAX.test(s) || /様$/.test(a ? a.name : s)) { name = ""; continue; }
       if (/^\d{8,}$/.test(s.replace(/\s/g, ""))) continue;
+      const code = /^[^\d]{0,2}(?:97[89]|4[59]|19)\d{10,11}(?=\D|$)/.exec(s); // 本や商品の番号の行。値段が右にあれば次の品名に使う
+      if (code) { const rest = s.slice(code[0].length).replace(/\bC\s?\d{4}\b/i, ""), a = amount(rest.replace(/\bY\s?\d+(?:\s?[EP])?/i, "")); held = a?.v >= 10 ? a.v : null; name = ""; if (!held && real(rest) && !/^\s*[YC\d\s]+$/i.test(rest)) name = clean(rest); continue; }
       if (a && (a.yen || a.v >= 10 || /袋/.test(s)) && (real(a.name) || name)) { const n = clean(real(a.name) ? a.name : name); if (n && a.v < 1e7) { items.push({ name: n, qty: 1, unit_price: a.v, amount: a.v }); if (r.score < .8) low.push(n); } name = ""; }
-      else if (real(s)) name = clean(s); }
+      else if (real(s)) { name = clean(s); if (held) { items.push({ name, qty: 1, unit_price: held, amount: held }); if (r.score < .8) low.push(name); name = ""; } }
+      if (a) held = null; }
     const sum = items.reduce((x, i) => x + i.amount, 0);
     if (total === null && sub !== null) total = sub + (sub === sum ? tax : 0);
     const add = total !== null && sum !== total && total - sum > 0 && total - sum <= sum * .1 + 5 && (total - sum === tax || (sub === sum && tax === 0)) ? total - sum : 0;

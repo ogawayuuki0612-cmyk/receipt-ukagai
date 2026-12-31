@@ -86,8 +86,8 @@ input,select,textarea{font:inherit;font-weight:400;width:100%;min-height:46px;pa
 <footer class="band sub"><div class="in">文字の読み取りに PP-OCRv6（PaddleOCR、Apache-2.0）と ONNX Runtime Web（MIT）、Excelの作成に ExcelJS（MIT）を使っています。 <a href="LICENSES.txt" style="color:inherit">ライセンス</a></div></footer>
 <script src="exceljs.min.js?v=0e73aea8"></script>
 <script src="ort.wasm.min.js"></script>
-<script src="ocr.js?v=203f48f4"></script>
-<script src="parse.js?v=5a6dd1a4"></script>
+<script src="ocr.js?v=ea559e8e"></script>
+<script src="parse.js?v=a2f50522"></script>
 <script src="kana.js?v=15367d51" defer></script>
 <script>
 {
@@ -126,7 +126,7 @@ for(const i of["f_buy","f_req","f_store","f_reason","f_dai","f_kamoku","f_pay","
 
 /* 写真 */
 const shrink=async f=>{let bm;try{bm=await createImageBitmap(f,{imageOrientation:"from-image"})}catch{bm=await new Promise((ok,ng)=>{const i=new Image;i.onload=()=>ok(i);i.onerror=ng;i.src=URL.createObjectURL(f)})}
- const s=Math.min(1,2000/Math.max(bm.width,bm.height)),c=document.createElement("canvas");c.width=Math.round(bm.width*s);c.height=Math.round(bm.height*s);const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(bm,0,0,c.width,c.height);
+ const s=Math.min(1,3000/Math.max(bm.width,bm.height)),c=document.createElement("canvas");c.width=Math.round(bm.width*s);c.height=Math.round(bm.height*s);const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(bm,0,0,c.width,c.height);
  const blob=await new Promise(r=>c.toBlob(r,"image/jpeg",.85));return{blob,w:c.width,h:c.height,url:URL.createObjectURL(blob)}};
 const pick=async e=>{const fs=[...e.target.files];e.target.value="";let bad=0;for(const f of fs){if(photos.length>=6){say("写真は6枚までです。");break}try{photos.push(await shrink(f))}catch{bad++}}
  thumbs();if(bad)say("開けない写真がありました。スクリーンショットを撮って選び直してください。");else if(photos.length&&canRead)say("レシートが長いときや複数あるときは、続けて追加できます。そろったら「読み取る」を押してください。")};
@@ -176,6 +176,7 @@ $("fix").onclick=()=>{const d=num($("f_total").value)-sum();items.push({name:"�
 /* 帳票 */
 const rows=()=>{const v=items.filter(i=>i.name||i.amount!==null);if(v.length<=MAX)return{list:v,all:v,over:false};
  const h=v.slice(0,MAX-1),r=v.slice(MAX-1);return{over:true,all:v,list:[...h,{name:`ほか${r.length}点（明細一覧のとおり）`,qty:null,unit:"",price:null,amount:r.reduce((a,i)=>a+(i.amount||0),0),store:""}]}};
+const small=async p=>{const k=Math.min(1,1600/Math.max(p.w,p.h));if(k===1)return p.blob;const m=await createImageBitmap(p.blob),c=document.createElement("canvas");c.width=Math.round(p.w*k);c.height=Math.round(p.h*k);const g=c.getContext("2d");g.imageSmoothingQuality="high";g.drawImage(m,0,0,c.width,c.height);m.close();return new Promise(r=>c.toBlob(r,"image/jpeg",.85))};
 const build=async withPhoto=>{const wb=new ExcelJS.Workbook;await wb.xlsx.load(Uint8Array.from(atob(TPL),c=>c.charCodeAt(0)).buffer);
  const wide=s=>{const t=s.replace(/[\s　]/g,""),c=[...t];return/^[一-龠々〆ヵヶぁ-んァ-ヴー髙﨑\u{20000}-\u{3ffff}\u3400-\u4dbf\uf900-\ufaff]+$/u.test(t)&&c.length<6?c.join({2:"　　　",3:"　　",4:"　",5:" "}[c.length]||""):s},even=(w,k,x)=>{if(!x)return;const c=w.getCell(k);c.value=wide(x);c.alignment={...c.alignment,horizontal:"center",shrinkToFit:true}};
  const[a,b]=wb.worksheets,v=i=>$(i).value.trim(),put=(w,k,x)=>{if(x!==null&&x!==undefined&&x!=="")w.getCell(k).value=x};
@@ -193,7 +194,7 @@ const build=async withPhoto=>{const wb=new ExcelJS.Workbook;await wb.xlsx.load(U
  if(R.over){const s=wb.addWorksheet("明細一覧",{pageSetup:{paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0}});s.columns=[5,40,8,8,12,14,24].map(width=>({width}));s.addRow(["№","品名","数量","単位","単価","金額","支払先"]).font={bold:true};
   R.all.forEach((i,n)=>s.addRow([n+1,i.name,i.qty,i.unit,i.price,i.amount,i.store||v("f_store")]));s.addRow([null,"合計",null,null,null,{formula:`SUM(F2:F${R.all.length+1})`,result:S}]);s.getColumn(5).numFmt=s.getColumn(6).numFmt="#,##0";
   s.eachRow(r=>{for(let c=1;c<8;c++)r.getCell(c).border=Object.fromEntries(["top","left","bottom","right"].map(k=>[k,{style:"thin"}]))})}
- if(withPhoto&&photos.length){const s=wb.addWorksheet("レシート写真",{pageSetup:{paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0}});let y0=0;for(const p of photos){const k=Math.min(620/p.w,900/p.h),id=wb.addImage({buffer:await p.blob.arrayBuffer(),extension:"jpeg"});s.addImage(id,{tl:{col:0,row:y0},ext:{width:p.w*k,height:p.h*k}});y0+=Math.ceil(p.h*k/20)+2}}
+ if(withPhoto&&photos.length){const s=wb.addWorksheet("レシート写真",{pageSetup:{paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0}});let y0=0;for(const p of photos){const k=Math.min(620/p.w,900/p.h),id=wb.addImage({buffer:await(await small(p)).arrayBuffer(),extension:"jpeg"});s.addImage(id,{tl:{col:0,row:y0},ext:{width:p.w*k,height:p.h*k}});y0+=Math.ceil(p.h*k/20)+2}}
  return wb};
 
 /* 画面での見本表示 */
