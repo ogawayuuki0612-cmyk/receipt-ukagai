@@ -60,7 +60,9 @@ const PARSE = (() => {
     const tada = rows.map(r => /但し?\s*(.+?)(?:として|$)/.exec(r.text)?.[1]).find(Boolean); // 手書きの領収書「但し ○○代として」
     if (!items.length && total !== null && tada) items.push({ name: clean(tada).slice(0, 30), qty: 1, unit_price: total, amount: total });
     if (!items.length && total !== null) items.push({ name: "", qty: 1, unit_price: null, amount: total });
-    return { date: d, store: st, items: items.map(i => ({ ...i, unit: "個", store: st })), tax: add, total, low, seen: rows.length }; }
+    const fix = s => typeof KANA === "object" ? KANA.fix(s) : s; // 片仮名の濁点の読み間違いを直す
+    const shop = CHAINS.includes(st) ? st : fix(st);
+    return { date: d, store: shop, items: items.map(i => ({ ...i, name: fix(i.name), unit: "個", store: shop })), tax: add, total, low: low.map(fix), seen: rows.length }; }
 
   const RULES = [[/切手|はがき|葉書|郵便|郵送|送料|宅急便|宅配|レターパック/, "通信費"], [/絆創膏|ばんそうこう|バンドエイド|包帯|ガーゼ|消毒|マスク|体温計|湿布/, "保健衛生費"], [/弁当|おにぎり|お茶|緑茶|麦茶|ウーロン|コーヒー|ジュース|菓子|クッキー|チョコ|せんべい|煎餅|ケーキ|飴/, "行事会合費"], [/印紙/, "公租公課"], [/ガソリン|駐車|高速|乗車券/, "旅費交通費"]];
   function kamoku(items) { const s = {}; for (const i of items) { const k = RULES.find(([r]) => r.test(i.name))?.[1] || "消耗品費"; s[k] = (s[k] || 0) + Math.max(i.amount || 0, 1); } return Object.entries(s).sort((a, b) => b[1] - a[1])[0]?.[0] || "消耗品費"; }
